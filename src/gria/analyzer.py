@@ -1,179 +1,80 @@
-import pandas as pd
 from fractions import Fraction
-from gria.schema import CHECK_MARKER, GENOTYPE_VALUES
-from gria.tools import error, warning, info, Dataset, roundup
+import pandas as pd
+from gria.genetics import is_heterozygous, is_palindromic
+from gria.schema import CHECK_MARKER
+from gria.tools import Dataset, error, warning, roundup
 
 
-INSUFFICIENT_DATA = "Недостаточно данных"
+def build_dimensions(samples: pd.DataFrame, features: pd.DataFrame) -> pd.DataFrame:
+    return pd.DataFrame([{
+            "sample_id": sample.sample_id,
+            "feature_code": feature.feature_code,
+            "feature_name": feature.name,
+            "score": None,
+            "inputs_used": None,
+            "level": None,
+            "conclusion": None,
+        }
+        for sample in samples.itertuples(index=False)
+        for feature in features.itertuples(index=False)
+    ])
 
 
-def insufficient(results: list, sample_id: str, feature_name: str):
-    results.append({
-        "sample_id": sample_id,
-        "feature_name": feature_name,
-        "score": INSUFFICIENT_DATA,
-    })
+def analyze(dataset: Dataset) -> pd.DataFrame:
+    dimensions = build_dimensions(dataset["samples"], dataset["features"])
+    for i in dimensions.index:
+        if outcome := analyze_dimension(dataset, dimensions.at[i, "sample_id"], dimensions.at[i, "feature_code"]):
+            dimensions.loc[i, ["score", "inputs_used", "level", "conclusion"]] = outcome
+    return dimensions
 
 
-def is_valid_ploidy(genotype: str, sex: str, chromosome: str) -> bool:
-    alleles_count = len(genotype.split("/"))
-    sex = sex.lower()
-    chromosome = chromosome.upper()
-    if chromosome in {"X", "Y"}:
-        expected = 1 if sex == "male" else (2 if chromosome == "X" else 0)
-        return alleles_count == expected
-    else:
-        return alleles_count == 2
+def select(table: pd.DataFrame, **conditions) -> pd.DataFrame:
+    mask = pd.Series(True, index=table.index)
+    for column, value in conditions.items():
+        mask &= table[column] == value
+    return table[mask]
 
 
-def normalize_genotype(genotype: str) -> str:
-    return "/".join(sorted(genotype.strip().upper().split("/")))
+def analyze_dimension(dataset: Dataset, sample_id: str, feature_code: str) -> list | None:
+    sample = select(dataset["samples"], sample_id=sample_id).iloc[0]
+    feature = select(dataset["features"], feature_code=feature_code).iloc[0]
+    total = Fraction(0)
+    inputs_used = 0
+    for rsid in feature["variants"]:
+        variant = select(dataset["variants"], rsid=rsid).iloc[0]
+        genotype_column = f"{variant['gene']} {rsid}"
+        genotype = sample[genotype_column]
+        if pd.isna(genotype):
+            continue  # validator already reported
+        elif genotype == CHECK_MARKER:
+            warning(f"Genotype '{CHECK_MARKER}' in '{genotype_column}' of sample '{sample_id}'. "
+                    f"Feature '{feature_code}' is insufficient")
+            return None
+        elif is_palindromic(variant["alleles"]) and not is_heterozygous(genotype):
+            warning(f"Genotype '{genotype}' in '{genotype_column}' of sample '{sample_id}' is not heterozygous, "
+                    f"and alleles '{variant['alleles']}' are palindromic: strand cannot be determined. "
+                    f"Excluded from calculation of feature '{feature_code}'")
+            continue
+        contribution = select(dataset["contributions"], feature_code=feature_code, rsid=rsid, genotype=genotype)
+        if contribution.empty:
+            error(f"Contribution not found for {genotype_column} of sample {sample_id}, genotype: {genotype}. "
+                  f"Feature '{feature_code}' is insufficient")
+            return None
+        total += contribution.iloc[0]["contribution"]
+        inputs_used += 1
+    if inputs_used < feature["min_inputs"]:
+        warning(f"Not enough inputs: {inputs_used} of {feature['min_inputs']} required. "
+                f"sample: {sample_id}, feature: {feature_code}")
+        return None
+    score = total / inputs_used
+    threshold = find_threshold(dataset["thresholds"], feature_code, score)
+    return [float(roundup(score)), inputs_used, threshold["level"], threshold["conclusion"]]
 
 
-def is_valid_genotype(genotype: str) -> bool:
-    return normalize_genotype(genotype) in GENOTYPE_VALUES
-
-
-def is_matches_genotype(genotype: str, variant_alleles: str) -> bool:
-    genotype = genotype.strip().upper()
-    return set(genotype.replace("/", "")).issubset(set(variant_alleles.replace("/", "")))
-
-
-def is_complemented_genotype(genotype: str, variant_alleles: str) -> bool:
-    return is_matches_genotype(get_complement_alleles(genotype), variant_alleles)
-
-
-def get_complement_alleles(genotype: str) -> str:
-    return genotype.translate(str.maketrans("ATGC", "TACG"))
-
-
-def is_palindromic(alleles: str) -> bool:
-    return set(alleles.split("/")) in ({"A", "T"}, {"C", "G"})
-
-
-def is_homozygote(genotype: str) -> bool:
-    return len(set(genotype.split("/"))) == 1
-
-
-def get_threshold(score: Fraction, feature_thresholds: pd.DataFrame) -> dict | None:
+def find_threshold(thresholds: pd.DataFrame, feature_code: str, score: Fraction) -> pd.Series:
     rounded = roundup(score)
-    applicable = [row for row in feature_thresholds.to_dict("records") if rounded >= row["lower_bound"]]
-    if not applicable:
-        return None
-    return max(applicable, key=lambda row: row["lower_bound"])
-
-
-def analyze(data: Dataset):
-    variants = data["variants"].set_index("rsid")
-    features = data["features"]
-    contributions = data["contributions"]
-    thresholds = data["thresholds"]
-    samples = data["samples"]
-    contribution_index = {(row.feature_code, row.gen, row.rsid, normalize_genotype(row.genotype)): row.contribution for row in contributions.itertuples(index=False)}
-
-    results = []
-
-    for sample in samples.to_dict("records"):
-        sample_id = sample["sample_id"]
-        for feature in features.to_dict("records"):
-            feature_code = feature["feature_code"]
-            feature_name = feature["name"]
-            feature_variants = [rsid.strip() for rsid in feature["variants"].split(",")]
-            score = Fraction(0)
-            inputs_used = 0
-            failed = False
-            for rsid in feature_variants:
-                if rsid not in variants.index:
-                    error(f"Variant not found. rsID: {rsid}, sample: {sample_id}, feature: {feature_code}")
-                    failed = True
-                    insufficient(results, sample_id, feature_name)
-                    break
-
-                variant = variants.loc[rsid]
-                genotype_column = f"{variant.gen} {rsid}"
-                genotype = sample.get(genotype_column)
-
-                if pd.isna(genotype) or not str(genotype).strip():
-                    error(f"Empty genotype in '{genotype_column}' of sample '{sample_id}'. Excluded from calculation")
-                    continue
-
-                genotype = str(genotype).strip().upper()
-
-                if genotype == CHECK_MARKER:
-                    warning(f"Genotype '{CHECK_MARKER}' in '{genotype_column}' of sample '{sample_id}'. "
-                            f"Feature '{feature_code}' is insufficient")
-                    failed = True
-                    insufficient(results, sample_id, feature_name)
-                    break
-
-                if is_palindromic(variant.alleles) and is_homozygote(genotype):
-                    warning(f"Palindromic allele '{variant.alleles}' in homozygote genotype '{genotype}' was excluded from analize of sample '{sample_id}'")
-                    continue
-
-                if not is_valid_genotype(genotype):
-                    error(f"Wrong genotype '{genotype}' in '{genotype_column}' of sample '{sample_id}'. Excluded from calculation")
-                    continue
-
-                if is_complemented_genotype(genotype, variant.alleles) and not is_matches_genotype(genotype, variant.alleles):
-                    warning(f"Strand orientation mismatch: '{genotype}' in '{genotype_column}' of sample '{sample_id}'. Complementing genotype to `{get_complement_alleles(genotype)}`")
-                    genotype = get_complement_alleles(genotype)
-                elif not is_matches_genotype(genotype, variant.alleles):
-                    error(f"Wrong genotype '{genotype}' in '{genotype_column}' of sample '{sample_id}'. Excluded from calculation")
-                    continue
-
-                if not is_valid_ploidy(genotype, sample["sex"], variant["chromosome"]):
-                    error(f"Wrong ploidy for genotype '{genotype}' in '{genotype_column}' of sample '{sample_id}'. Excluded from calculation")
-                    continue
-
-                key = (feature_code, variant.gen, rsid, normalize_genotype(genotype))
-
-                if key not in contribution_index:
-                    error(f"Contribution not found for {genotype_column} of sample {sample_id}, genotype: {genotype}")
-                    failed = True
-                    insufficient(results, sample_id, feature_name)
-                    break
-
-                score += contribution_index[key]
-                inputs_used += 1
-
-            if failed:
-                continue
-
-            if inputs_used < feature["min_inputs"]:
-                warning(f"Not enough inputs: {inputs_used} of {feature['min_inputs']} required. "
-                        f"sample: {sample_id}, feature: {feature_code}")
-                insufficient(results, sample_id, feature_name)
-                continue
-
-            score = score / inputs_used
-            feature_thresholds = thresholds[thresholds["feature_code"] == feature_code]
-            threshold = get_threshold(score, feature_thresholds)
-
-            if threshold is None:
-                error(f"Threshold not found for sample {sample_id} feature {feature_code}: score: {score}.")
-                insufficient(results, sample_id, feature_name)
-                continue
-
-            results.append({
-                "sample_id": sample_id,
-                "feature_code": feature_code,
-                "feature_name": feature_name,
-                "score": float(roundup(score)),
-                "inputs_used": inputs_used,
-                "level": threshold["level"],
-                "conclusion": threshold["conclusion"],
-            })
-
-    if not results:
-        warning("No results")
-        return None
-        
-    for result in results:
-        sample_id = result["sample_id"]
-        feature_name = result["feature_name"]
-        score = result["score"]
-
-        print(
-            f"{sample_id} | {feature_name} | "
-            f"{INSUFFICIENT_DATA if score == INSUFFICIENT_DATA else f'Балл: {score} | Уровень: {result["level"]} | Заключение: {result["conclusion"]}'}"
-        )
+    applicable = select(thresholds, feature_code=feature_code)
+    applicable = applicable[applicable["lower_bound"] <= rounded]
+    if applicable.empty:
+        raise ValueError(f"No threshold for score {score}: the validator must guarantee that thresholds cover every score")
+    return applicable.sort_values("lower_bound").iloc[-1]

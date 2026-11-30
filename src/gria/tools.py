@@ -4,13 +4,13 @@ from math import ceil
 from fractions import Fraction
 
 
+Dataset = dict[str, pd.DataFrame]
+
+
 def roundup(x: Fraction, digits: int = 2) -> Fraction:
     k = 10 ** digits
     r = Fraction(ceil(abs(x) * k), k)
     return -r if x < 0 else r
-
-
-Dataset = dict[str, pd.DataFrame]
 
 
 def info(msg: str):
@@ -23,3 +23,7 @@ def warning(msg: str):
 
 def error(msg: str):
     print(f"ERROR: {msg}", file=sys.stderr)
+
+
+def identity(value):
+    return value

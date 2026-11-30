@@ -1,108 +1,241 @@
 import re
 from fractions import Fraction
+from gria.genetics import normalize_genotype
+from gria.tools import identity
 
 
-GENOTYPE_VALUES = {"A/A", "A/C", "A/G", "A/T", "C/C", "C/G", "C/T", "G/G", "G/T", "T/T", "A", "C", "G", "T"}
-CHROMOSOME_VALUES = {*(str(i) for i in range(1, 23)), "X", "Y"}
-CHECK_MARKER = "ПРОВЕРИТЬ"  # genotype flagged for manual review: its feature is reported as insufficient
+class SchemaError(Exception):
+    pass
+
+
+def get_schema() -> dict:
+    return SCHEMA
+
+
+def get_extension() -> str:
+    try:
+        return get_schema()["extension"]
+    except KeyError as exc:
+        raise SchemaError("Extension not found") from exc
+
+
+def get_table_schemas() -> dict:
+    try:
+        return get_schema()["tables"]
+    except KeyError as exc:
+        raise SchemaError("Table schemas not found") from exc
+
+
+def get_table_names() -> list[str]:
+    return list(get_table_schemas().keys())
+
+
+def get_table_schema(table_name: str) -> dict:
+    try:
+        return get_table_schemas()[table_name]
+    except KeyError as exc:
+        raise SchemaError(f"Table schema not found for '{table_name}'") from exc
+
+
+def get_table_caption(table_name: str) -> str:
+    try:
+        return get_table_schema(table_name)["caption"]
+    except KeyError as exc:
+        raise SchemaError(f"Table caption not found for table with name '{table_name}'") from exc
+
+
+def get_table_name(table_caption: str) -> str:
+    for table_name in get_table_names():
+        if get_table_caption(table_name) == table_caption:
+            return table_name
+    else:
+        raise SchemaError(f"Table name not found for table with caption '{table_caption}'")
+
+
+def get_table_column_schemas(table_name: str) -> dict:
+    try:
+        return get_table_schema(table_name)["columns"]
+    except KeyError as exc:
+        raise SchemaError(f"Column schemas not found for table '{table_name}'") from exc
+
+
+def get_column_schema(table_name: str, column_name: str) -> dict:
+    try:
+        return get_table_column_schemas(table_name)[column_name]
+    except KeyError as exc:
+        for dynamic_schema in get_dynamic_column_groups(table_name).values():
+            if dynamic_schema["caption_regex"].fullmatch(dynamic_schema["name2caption"](column_name)):
+                return dynamic_schema
+        raise SchemaError(f"Schema not found for column '{column_name}' in table '{table_name}'") from exc
+
+
+def get_column_names(table_name: str) -> list[str]:
+    return list(get_table_column_schemas(table_name).keys())
+
+
+def get_column_caption(table_name: str, column_name: str) -> str:
+    try:
+        return get_column_schema(table_name, column_name)["caption"]
+    except KeyError as exc:
+        raise SchemaError(f"Caption not found for column '{column_name}' in table '{table_name}'") from exc
+
+
+def get_dynamic_column_groups(table_name: str) -> dict:
+    return get_table_schema(table_name).get("dynamic_columns", {})
+
+
+def get_dynamic_column_group_names(table_name: str) -> list[str]:
+    return list(get_dynamic_column_groups(table_name).keys())
+
+
+def get_dynamic_column_schema(table_name: str, group_name: str) -> dict:
+    try:
+        return get_dynamic_column_groups(table_name)[group_name]
+    except KeyError as exc:
+        raise SchemaError(f"Dynamic schema not found for group '{group_name}' in table '{table_name}") from exc
+
+
+def get_dynamic_column_caption_regex(table_name: str, group_name: str) -> re.Pattern:
+    try:
+        return get_dynamic_column_schema(table_name, group_name)["caption_regex"]
+    except KeyError as exc:
+        raise SchemaError(f"Dynamic column group '{group_name}' (or its caption_regex) not found in table '{table_name}'") from exc
+
+
+def get_column_type(table_name: str, column_name: str) -> type:
+    table_schema = get_table_schema(table_name)
+
+    if column_type := table_schema.get("columns", {}).get(column_name, {}).get("type"):
+        return column_type
+
+    for dynamic_schema in table_schema.get("dynamic_columns", {}).values():
+        if "type" in dynamic_schema and dynamic_schema["caption_regex"].fullmatch(dynamic_schema["name2caption"](column_name)):
+            return dynamic_schema["type"]
+
+    raise SchemaError(f"Type not found for column '{column_name}' in table '{table_name}'")
+
+
+def get_unique_key(table_name: str) -> list[str]:
+    try:
+        return get_table_schema(table_name)["unique_key"]
+    except KeyError as exc:
+        raise SchemaError(f"Unique key not found for table {table_name}") from exc
+
+
+GENOTYPE_VALUES = {
+    "A/A", "A/C", "A/G", "A/T",
+    "C/A", "C/C", "C/G", "C/T",
+    "G/A", "G/C", "G/G", "G/T",
+    "T/A", "T/C", "T/G", "T/T",
+    "A", "C", "G", "T",
+}
+
+
+CHROMOSOME_VALUES = {
+    "1",  "2",  "3",  "4",  "5",  "6",  "7",  "8",
+    "9",  "10", "11", "12", "13", "14", "15", "16",
+    "17", "18", "19", "20", "21", "22", "X",  "Y",
+}
+
+
+CHECK_MARKER = "ПРОВЕРИТЬ"  # mandatory genotype marker
 
 
 GENE_REGEX = re.compile(r"^[A-Z][A-Z0-9_-]*$")
+
 RSID_REGEX = re.compile(r"^rs[0-9]+$")
+
 CHROMOSOME_REGEX = re.compile(r"^(?:[1-9]|1[0-9]|2[0-2]|X|Y)$")
+
 ALLELES_REGEX = re.compile(r"^[ACGT]/[ACGT]$")
+
 SAMPLE_REGEX = re.compile(r"^[A-Z][0-9]+$")
-GENOTYPE_COLUMN_REGEX = re.compile(r"^[A-Z][A-Z0-9-]*\s+rs[0-9]+$")
+
+GENOTYPE_COLUMN_REGEX = re.compile(r"^[A-Z][A-Z0-9_-]*\s+rs[0-9]+$")
 
 
 SCHEMA = {
     "extension": ".xlsx",
-    "sheets": {
+    "tables": {
         "variants": {
-            "name": "Варианты",
-            "unique_keys": ["rsid"],
+            "caption": "Варианты",
+            "unique_key": ["rsid"],
             "columns": {
-                "gen": {
-                    "name": "Ген",
+                "gene": {
+                    "caption": "Ген",
                     "type": str,
-                    "regex": GENE_REGEX,
-                    "value_examples": ["SOD2", "ZNF511-PRAP1", "GTF2H2C_2"],
+                    "value_regex": GENE_REGEX,
                 },
                 "rsid": {
-                    "name": "rsID",
+                    "caption": "rsID",
                     "type": str,
-                    "regex": RSID_REGEX,
-                    "value_examples": ["rs4880", "rs1050450"],
+                    "value_regex": RSID_REGEX,
                 },
                 "chromosome": {
-                    "name": "Хромосома",
+                    "caption": "Хромосома",
                     "type": str,
-                    "regex": CHROMOSOME_REGEX,
-                    "values": CHROMOSOME_VALUES,
-                    "value_examples": ["6", "11", "X", "Y"],
+                    "value_regex": CHROMOSOME_REGEX,
+                    "allowed": CHROMOSOME_VALUES,
                 },
                 "alleles": {
-                    "name": "Аллели",
+                    "caption": "Аллели",
                     "type": str,
-                    "regex": ALLELES_REGEX,
-                    "value_examples": ["C/T", "A/G", "C/G"],
+                    "value_regex": ALLELES_REGEX,
+                    "formatter": normalize_genotype,
                 },
             },
         },
         "features": {
-            "unique_keys": ["feature_code"],
-            "name": "Признаки",
+            "unique_key": ["feature_code"],
+            "caption": "Признаки",
             "columns": {
                 "feature_code": {
-                    "name": "Код признака",
+                    "caption": "Код признака",
                     "type": str,
                 },
                 "name": {
-                    "name": "Название",
+                    "caption": "Название",
                     "type": str,
                 },
                 "variants": {
-                    "name": "Варианты",
-                    "type": str,
+                    "caption": "Варианты",
+                    "type": list,
                     "delimiter": ",",
                     "item_regex": RSID_REGEX,
-                    "value_examples": ["rs4880, rs1050450", "rs662799, rs328, rs5128"],
                 },
                 "min_inputs": {
-                    "name": "Минимум входов",
+                    "caption": "Минимум входов",
                     "type": int,
                     "min_value": 1,
-                    "value_examples": [2, 3],
                 },
             },
         },
         "contributions": {
-            "name": "Вклады",
-            "unique_keys": ["feature_code", "gen", "rsid", "genotype"],
+            "caption": "Вклады",
+            "unique_key": ["feature_code", "gene", "rsid", "genotype"],
             "columns": {
                 "feature_code": {
-                    "name": "Код признака",
+                    "caption": "Код признака",
                     "type": str,
                 },
-                "gen": {
-                    "name": "Ген",
+                "gene": {
+                    "caption": "Ген",
                     "type": str,
-                    "regex": GENE_REGEX,
-                    "value_examples": ["SOD2", "ZNF511-PRAP1", "GTF2H2C_2"],
+                    "value_regex": GENE_REGEX,
                 },
                 "rsid": {
-                    "name": "rsID",
+                    "caption": "rsID",
                     "type": str,
-                    "regex": RSID_REGEX,
-                    "value_examples": ["rs4880", "rs1050450"],
+                    "value_regex": RSID_REGEX,
                 },
                 "genotype": {
-                    "name": "Генотип",
+                    "caption": "Генотип",
                     "type": str,
-                    "values": GENOTYPE_VALUES,
+                    "allowed": GENOTYPE_VALUES,
+                    "formatter": normalize_genotype,
                 },
                 "contribution": {
-                    "name": "Вклад",
+                    "caption": "Вклад",
                     "type": Fraction,
                     "min_value": Fraction("-1"),
                     "max_value": Fraction("1"),
@@ -111,54 +244,54 @@ SCHEMA = {
             },
         },
         "thresholds": {
-            "name": "Пороги",
-            "unique_keys": ["feature_code", "lower_bound"],
-            "invalid_rows": "fail",
+            "caption": "Пороги",
+            "unique_key": ["feature_code", "lower_bound"],
             "columns": {
                 "feature_code": {
-                    "name": "Код признака",
+                    "caption": "Код признака",
                     "type": str,
                 },
                 "lower_bound": {
-                    "name": "Нижняя граница",
+                    "caption": "Нижняя граница",
                     "type": Fraction,
                     "min_value": Fraction("-1"),
                     "max_value": Fraction("1"),
                     "precision": 2,
                 },
                 "level": {
-                    "name": "Уровень",
+                    "caption": "Уровень",
                     "type": str,
-                    "values": {"high", "medium", "low", "protective"},
+                    "allowed": {"high", "medium", "low", "protective"},
                 },
                 "conclusion": {
-                    "name": "Заключение",
+                    "caption": "Заключение",
                     "type": str,
                 },
             },
         },
         "samples": {
-            "name": "Образцы",
-            "unique_keys": ["sample_id"],
+            "caption": "Образцы",
+            "unique_key": ["sample_id"],
             "columns": {
                 "sample_id": {
-                    "name": "Образец",
+                    "caption": "Образец",
                     "type": str,
-                    "regex": SAMPLE_REGEX,
-                    "value_examples": ["S01", "S02"],
+                    "value_regex": SAMPLE_REGEX,
                 },
                 "sex": {
-                    "name": "Пол",
+                    "caption": "Пол",
                     "type": str,
-                    "values": {"male", "female"},
+                    "allowed": {"male", "female"},
                 },
             },
             "dynamic_columns": {
                 "genotypes": {
-                    "name_reg": GENOTYPE_COLUMN_REGEX,
-                    "name_examples": ["SOD2 rs4880", "GPX1 rs1050450"],
+                    "caption_regex": GENOTYPE_COLUMN_REGEX,
                     "type": str,
-                    # genotypes are checked per sample and variant in the analyzer
+                    "caption2name": identity,
+                    "name2caption": identity,
+                    "formatter": normalize_genotype,
+                    # genotypes are checked per sample and variant in the validator
                 },
             },
         },

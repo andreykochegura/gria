@@ -1,15 +1,21 @@
-# TODO
-
 import sys
-from gria import parser
-from gria import analyzer
+from gria import parser, validator, analyzer, reporter
 
 
-def main():
-    path = sys.argv[1]
-    data = parser.parse(path)
-    analyzer.analyze(data)
+class UsageError(Exception):
+    pass
+
+
+def main() -> int:
+    if len(sys.argv) != 2:
+        raise UsageError("Wrong args number, use: gria <.xlsx path>")
+
+    dataset = parser.parse(sys.argv[1])
+    validator.validate(dataset)
+    results = analyzer.analyze(dataset)
+    reporter.report(results)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
