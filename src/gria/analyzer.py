@@ -51,19 +51,16 @@ def is_palindromic(alleles: str) -> bool:
     return set(alleles.split("/")) in ({"A", "T"}, {"C", "G"})
 
 
+def is_homozygote(genotype: str) -> bool:
+    return len(set(genotype.split("/"))) == 1
+
+
 def get_threshold(score: Fraction, feature_thresholds: pd.DataFrame) -> dict | None:
     rounded = roundup(score)
     applicable = [row for row in feature_thresholds.to_dict("records") if rounded >= row["lower_bound"]]
     if not applicable:
         return None
     return max(applicable, key=lambda row: row["lower_bound"])
-
-
-def split_palindromic_variants(variants: pd.DataFrame) -> tuple[pd.DataFrame, set[str]]:
-    mask = variants["alleles"].apply(is_palindromic)
-    for rsid, pvar in variants[mask].iterrows():
-        error(f"Palindromic allele is excluded from analysis. gen: {pvar['gen']}, rsID: {rsid}")
-    return variants[~mask].copy(), set(variants.index[mask])
 
 
 def analyze(data: Dataset):
@@ -73,8 +70,6 @@ def analyze(data: Dataset):
     thresholds = data["thresholds"]
     samples = data["samples"]
     contribution_index = {(row.feature_code, row.gen, row.rsid, normalize_genotype(row.genotype)): row.contribution for row in contributions.itertuples(index=False)}
-    
-    variants, palindromic_rsids = split_palindromic_variants(variants)
 
     results = []
 
@@ -88,9 +83,6 @@ def analyze(data: Dataset):
             inputs_used = 0
             failed = False
             for rsid in feature_variants:
-                if rsid in palindromic_rsids:
-                    continue
-
                 if rsid not in variants.index:
                     error(f"Variant not found. rsID: {rsid}, sample: {sample_id}, feature: {feature_code}")
                     failed = True
@@ -113,6 +105,10 @@ def analyze(data: Dataset):
                     failed = True
                     insufficient(results, sample_id, feature_name)
                     break
+
+                if is_palindromic(variant.alleles) and is_homozygote(genotype):
+                    warning(f"Palindromic allele '{variant.alleles}' in homozygote genotype '{genotype}' was excluded from analize of sample '{sample_id}'")
+                    continue
 
                 if not is_valid_genotype(genotype):
                     error(f"Wrong genotype '{genotype}' in '{genotype_column}' of sample '{sample_id}'. Excluded from calculation")
