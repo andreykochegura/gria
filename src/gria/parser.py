@@ -85,7 +85,7 @@ def convert_values(dataset: Dataset) -> None:
             delimiter = schema.get_column_schema(table_name, column_name).get("delimiter", ",")
             for i, value in table[column_name].items():
                 try:
-                    table.at[i, column_name] = convert_value(value, column_type, delimiter)  # oh!
+                    table.at[i, column_name] = convert_value(value, column_type, delimiter)
                 except Exception as exc:
                     error(f"Failed to convert value '{value}' into '{column_type}'. "
                           f"Table: '{table_name}', column: '{column_name}', index: '{i}'. "

@@ -12,8 +12,6 @@ from gria.parser import ParseError, check_duplicate_columns, load_raw_data
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLE = ROOT / "example.xlsx"
 
-REGRESS_SEEDS = (1, 2, 7, 42, 2026)
-
 pytestmark = pytest.mark.filterwarnings("ignore::RuntimeWarning")
 
 VARIANTS = ["Ген", "rsID", "Хромосома", "Аллели"]
@@ -60,9 +58,6 @@ def minimal_tables():
     }
 
 
-# smoke
-
-
 def test_smoke(monkeypatch, capsys):
     assert invoke(monkeypatch, EXAMPLE) == 0
     out, err = capsys.readouterr()
@@ -73,8 +68,6 @@ def test_smoke(monkeypatch, capsys):
     assert "ERROR:" in err
     assert "WARNING:" in err
 
-
-# positive
 
 def test_cli_module_success(monkeypatch, capsys):
     path = Path("ok.xlsx")
@@ -256,9 +249,6 @@ def test_no_results(monkeypatch, capsys):
     out, err = capsys.readouterr()
     assert out == ""
     assert "No results" in err
-
-
-# negative
 
 
 def test_cli_usage_errors(monkeypatch, capsys):
