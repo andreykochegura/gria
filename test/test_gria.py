@@ -317,14 +317,15 @@ def test_duplicate_columns():
         check_duplicate_columns(raw)
 
 
-def test_missing_threshold(monkeypatch):
+def test_missing_threshold(monkeypatch, capsys):
     tables = minimal_tables()
     tables["Пороги"] = frame(THRESHOLDS, [["F001", "0.50", "high", "только верх"]])
-    tables["Вклады"] = frame(CONTRIBUTIONS, [["F001", "SOD2", "rs4880", "A/A", "0"]])
     path = Path("gap.xlsx")
     save(path, tables)
-    with pytest.raises(ValueError, match="No threshold"):
-        invoke(monkeypatch, path)
+    assert invoke(monkeypatch, path) == 0
+    out, err = capsys.readouterr()
+    assert "no threshold with lower bound -1" in err
+    assert "No results" in err
 
 
 @pytest.mark.parametrize(

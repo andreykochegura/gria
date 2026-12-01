@@ -1,3 +1,4 @@
+from fractions import Fraction
 import pandas as pd
 from gria import schema
 from gria.schema import CHECK_MARKER, GENOTYPE_VALUES
@@ -95,7 +96,16 @@ def validate_thresholds(dataset: Dataset) -> None:
     for i, threshold in dataset["thresholds"].iterrows():
         if threshold["feature_code"] not in feature_codes:
             reasons[i] = f"Unknown feature '{threshold['feature_code']}'"
-    drop_rows(dataset, "thresholds", reasons)
+    lowest = {}
+    for threshold in dataset["thresholds"].itertuples(index=False):
+        code = threshold.feature_code
+        lowest[code] = min(lowest.get(code, threshold.lower_bound), threshold.lower_bound)
+    reasons = {
+        i: f"Feature '{code}' has no threshold with lower bound -1: some scores would have no level"
+        for i, code in dataset["features"]["feature_code"].items()
+        if lowest.get(code, Fraction(0)) > -1
+    }
+    drop_rows(dataset, "features", reasons)
 
 
 def validate_samples(dataset: Dataset) -> None:

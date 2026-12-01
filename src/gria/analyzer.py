@@ -76,5 +76,5 @@ def find_threshold(thresholds: pd.DataFrame, feature_code: str, score: Fraction)
     applicable = select(thresholds, feature_code=feature_code)
     applicable = applicable[applicable["lower_bound"] <= rounded]
     if applicable.empty:
-        raise ValueError(f"No threshold for score {score}: the validator must guarantee that thresholds cover every score")
+        raise ValueError(f"No threshold for score '{score}'")  # raise because validator must guarantee that thresholds cover every score
     return applicable.sort_values("lower_bound").iloc[-1]
