@@ -187,7 +187,7 @@ def test_pipeline(monkeypatch, capsys):
             ["S03", "female", "A/A", "G/T", "A", "C/G", "A/T"],
             ["S04", "male", None, "   ", "проверить", None, None],
             ["S05", "male", "G/G", "A/A", "A/C", "Z/Z", "A"],
-            ["S06", "male", "T", "G/G", "A", "C/G", "A/A"],
+            ["S06", "male", "A/C", "G/G", "A", "C/G", "A/A"],
             ["S01", "male", "A/A", "G/G", "A", "C/G", "A/A"],
             ["abc", "male", "A/A", "G/G", "A", "C/G", "A/A"],
             ["S07", "other", "A/A", "G/G", "A", "C/G", "A/A"],
