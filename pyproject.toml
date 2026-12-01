@@ -1,7 +1,7 @@
 [project]
 name = "gria"
-version = "0.1.0"
-description = "Genetic "
+version = "1.0.0"
+description = "Genetic Risk Interpreter and Analysator"
 readme = "README.md"
 authors = [
     { name = "andreykochegura", email = "andreykochegura@gmail.com" }
