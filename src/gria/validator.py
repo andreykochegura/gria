@@ -121,16 +121,16 @@ def validate_genotype(genotype: str, alleles: str, chromosome: str, sample_id: s
     if pd.isna(genotype) or not str(genotype).strip():
         error(f"Empty genotype {where}. Excluded from calculation")
         return None
-    elif genotype == CHECK_MARKER:
+    if genotype == CHECK_MARKER:
         return genotype  # analyzator makes features of this variant insufficient
-    elif not is_within_alleles(genotype, alleles):
+    if not is_within_alleles(genotype, alleles):
         opposite_strand = complement(genotype)
         if not is_within_alleles(opposite_strand, alleles):
             error(f"Wrong genotype '{genotype}' {where}: alleles of the variant are '{alleles}'. Excluded from calculation")
             return None
         warning(f"Strand orientation mismatch: '{genotype}' {where}. Complementing genotype to '{opposite_strand}'")
         genotype = opposite_strand
-    elif ploidy(genotype) != expected_ploidy(sex, chromosome):
+    if ploidy(genotype) != expected_ploidy(sex, chromosome):
         error(f"Wrong ploidy for genotype '{genotype}' {where}. Excluded from calculation")
         return None
     return genotype
