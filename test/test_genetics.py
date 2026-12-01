@@ -42,6 +42,9 @@ def test_normalize_genotype(genotype, expected):
         ("T/T", "A/A"),
         ("a/t", "A/T"),
         ("T/A", "A/T"),
+        ("a/c", "G/T"),
+        ("g/g", "C/C"),
+        (" a / c ", "G/T"),
     ],
 )
 def test_complement(genotype, expected):
