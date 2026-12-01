@@ -69,11 +69,13 @@ def check_duplicate_columns(raw_dataset: Dataset) -> None:
 
 
 def clear_dataset(dataset: Dataset) -> None:
-    for table in dataset.values():
-        table.replace(r"^\s*$", None, regex=True)  # replace empty str or spases to None
-        table.dropna(axis=0, how="all")
-        table.dropna(axis=1, how="all")
-        table.reset_index(drop=True)
+    for name, table in dataset.items():
+        dataset[name] = (
+            table
+            .replace(r"^\s*$", None, regex=True)
+            .dropna(axis=0, how="all")
+            .reset_index(drop=True)
+        )
 
 
 def convert_values(dataset: Dataset) -> None:
