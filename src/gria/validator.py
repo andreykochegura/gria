@@ -2,7 +2,7 @@ from fractions import Fraction
 import pandas as pd
 from gria import schema
 from gria.schema import CHECK_MARKER
-from gria.tools import Dataset, error, warning
+from gria.tools import Dataset, error, warning, excel_row
 from gria.genetics import (
     complement,
     expected_ploidy,
@@ -24,7 +24,7 @@ def drop_rows(dataset: Dataset, table_name: str, reasons: dict[int, str]) -> Non
     if reasons:
         table_caption = schema.get_table_caption(table_name)
         for i, reason in reasons.items():
-            error(f"{reason}. Row was dropped. Table: '{table_caption}', index: '{i}'")
+            error(f"{reason}. Row was dropped. Table: '{table_caption}', index: '{excel_row(i)}'")
         dataset[table_name] = dataset[table_name].drop(index=list(reasons)).reset_index(drop=True)
 
 

@@ -27,3 +27,7 @@ def error(msg: str):
 
 def identity(value):
     return value
+
+
+def excel_row(i):
+    return i + 2

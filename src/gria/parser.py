@@ -2,7 +2,7 @@ from pathlib import Path
 from fractions import Fraction
 import pandas as pd
 from gria import schema
-from gria.tools import error, Dataset
+from gria.tools import error, Dataset, excel_row
 
 
 class ParseError(Exception):
@@ -88,7 +88,7 @@ def convert_values(dataset: Dataset) -> None:
                     table.at[i, column_name] = convert_value(value, column_type, delimiter)
                 except Exception as exc:
                     error(f"Failed to convert value '{value}' into '{column_type}'. "
-                          f"Table: '{table_name}', column: '{column_name}', index: '{i}'. "
+                          f"Table: '{table_name}', column: '{column_name}', index: '{excel_row(i)}'. "
                           f"Value was replaced by 'None'. "
                           f"Error: {exc}")
                     table.at[i, column_name] = None
@@ -101,6 +101,10 @@ def convert_value(value, column_type, delimiter=","):
         return Fraction(repr(value))
     elif column_type is list:
         return [item.strip() for item in str(value).split(delimiter) if item.strip()]
+    elif column_type is str:
+        return str(value).strip()
+    elif column_type is int and isinstance(value, float) and not value.is_integer():
+        raise ValueError(f"{value} is not an integer")
     else:
         return column_type(value)
 
@@ -117,7 +121,7 @@ def format_values(dataset: Dataset) -> None:
                         table.at[i, column_name] = formatter(value)
                     except Exception as exc:
                         error(f"Failed to format value '{value}'. "
-                            f"Table: '{table_name}', column: '{column_name}', index: '{i}'. "
+                            f"Table: '{table_name}', column: '{column_name}', index: '{excel_row(i)}'. "
                             f"Value was replaced by 'None'. "
                             f"Error: {exc}")
                         table.at[i, column_name] = None
@@ -133,7 +137,7 @@ def validate_values(dataset: Dataset) -> None:
                         table.at[i, column_name] = check_value(column_schema, value)
                     except ValueError as exc:
                         error(f"Failed to validate value '{value}'. "
-                              f"Table: '{table_name}', column: '{column_name}', index: '{i}'. "
+                              f"Table: '{table_name}', column: '{column_name}', index: '{excel_row(i)}'. "
                               f"Value was replaced by 'None'. "
                               f"Error: {exc}")
                         table.at[i, column_name] = None
@@ -176,7 +180,7 @@ def drop_invalid_rows(dataset: Dataset) -> None:
         if indexes:
             dataset[table_name] = table.loc[~invalid].reset_index(drop=True)
             for i in indexes:
-                error(f"Row was dropped because of invalid or missing values: '{schema.get_table_caption(table_name)}', index: '{i}'")
+                error(f"Row was dropped because of invalid or missing values: '{schema.get_table_caption(table_name)}', index: '{excel_row(i)}'")
 
 
 def remove_duplicates(dataset: Dataset) -> None:

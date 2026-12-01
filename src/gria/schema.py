@@ -290,6 +290,7 @@ SCHEMA = {
                     "caption": "Пол",
                     "type": str,
                     "allowed": {"male", "female"},
+                    "formatter": str.lower,
                 },
             },
             "dynamic_columns": {
