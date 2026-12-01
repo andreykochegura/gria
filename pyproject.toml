@@ -1,6 +1,6 @@
 [project]
 name = "gria"
-version = "1.0.1"
+version = "1.0.2"
 description = "Genetic Risk Interpreter and Analysator"
 readme = "README.md"
 authors = [
