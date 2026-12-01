@@ -38,9 +38,9 @@ def validate_variants(dataset: Dataset) -> None:
 
 def validate_features(dataset: Dataset) -> None:
     known_rsids = list(dataset["variants"]["rsid"])
-    valid_variants = {}
     reasons = {}
-    for i, feature in dataset["features"].iterrows():
+    features = dataset["features"]
+    for i, feature in features.iterrows():
         feature_code = feature["feature_code"]
         seen = []
         for rsid in feature["variants"]:
@@ -50,7 +50,7 @@ def validate_features(dataset: Dataset) -> None:
                 error(f"Variant '{rsid}' is repeated in feature '{feature_code}'. Repeat was removed")
             else:
                 seen.append(rsid)
-        valid_variants[i] = seen
+        features.at[i, "variants"] = seen
         if not seen:
             reasons[i] = f"Feature '{feature_code}' has no valid variants"
         elif feature["min_inputs"] > len(seen):
