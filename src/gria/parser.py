@@ -2,7 +2,7 @@ from pathlib import Path
 from fractions import Fraction
 import pandas as pd
 from gria import schema
-from gria.tools import error, Dataset
+from gria.tools import error, Dataset, excel_row
 
 
 class ParseError(Exception):
