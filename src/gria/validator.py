@@ -114,9 +114,10 @@ def validate_samples(dataset: Dataset) -> None:
     used_rsids = {rsid for rsids in dataset["features"]["variants"] for rsid in rsids}
     samples = dataset["samples"]
     static_columns = schema.get_column_names("samples")
-    for column in [column for column in samples.columns if column not in static_columns and column not in possible_columns]:
+    unknown = [column for column in samples.columns if column not in static_columns and column not in possible_columns]
+    for column in unknown:
         error(f"Unknown genotype column '{column}': there is no valid variant with this gene and rsID. Column was dropped")
-        samples = samples.drop(columns=column)
+    samples = samples.drop(columns=unknown)
     for rsid in used_rsids:
         variant = variants[rsid]
         column = f"{variant.gene} {rsid}"
@@ -124,6 +125,7 @@ def validate_samples(dataset: Dataset) -> None:
         chromosome = variant.chromosome
         for i, sample_id, sex, genotype in zip(samples.index, samples["sample_id"], samples["sex"], samples[column]):
             samples.at[i, column] = validate_genotype(genotype, alleles, chromosome, sample_id, sex, column)
+    dataset["samples"] = samples
 
 
 def validate_genotype(genotype: str, alleles: str, chromosome: str, sample_id: str, sex: str, column: str) -> str | None:
