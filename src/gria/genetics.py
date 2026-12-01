@@ -6,7 +6,7 @@ def normalize_genotype(genotype: str) -> str:
 
 
 def complement(genotype: str) -> str:
-    return normalize_genotype(genotype.translate(COMPLEMENT_MAP))
+    return normalize_genotype(genotype.upper().translate(COMPLEMENT_MAP))
 
 
 def ploidy(genotype: str) -> int:
