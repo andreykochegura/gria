@@ -5,7 +5,7 @@ from pathlib import Path
 import pandas as pd
 import pytest
 from gria import schema
-from gria.main import UsageError, main
+from gria.main import main
 from gria.parser import ParseError, check_duplicate_columns, load_raw_data
 
 
@@ -261,18 +261,46 @@ def test_no_results(monkeypatch, capsys):
 # negative
 
 
-def test_cli_usage_errors(monkeypatch):
-    monkeypatch.setattr(sys, "argv", ["gria"])
-    with pytest.raises(UsageError):
-        main()
+def test_cli_usage_errors(monkeypatch, capsys):
+    for argv in (["gria"], ["gria", "a.xlsx", "b.xlsx"]):
+        monkeypatch.setattr(sys, "argv", argv)
+        with pytest.raises(SystemExit) as status:
+            main()
+        assert status.value.code == 2
+    assert "usage: gria" in capsys.readouterr().err
 
-    monkeypatch.setattr(sys, "argv", ["gria", "a.xlsx", "b.xlsx"])
-    with pytest.raises(UsageError):
-        main()
 
-    with pytest.raises(Exception) as caught:
-        runpy.run_module("gria.main", run_name="__main__")
-    assert caught.value.__class__.__name__ == "UsageError"
+def test_cli_file_errors_return_code(monkeypatch, capsys):
+    assert main(["missing.xlsx"]) == 1
+    assert "File not found" in capsys.readouterr().err
+
+    monkeypatch.setattr("gria.parser.Path.is_file", lambda self: True)
+    assert main(["table.csv"]) == 1
+    assert "Wrong file extension" in capsys.readouterr().err
+
+    monkeypatch.setattr("gria.parser.pd.read_excel", lambda *a, **k: (_ for _ in ()).throw(ValueError("boom")))
+    assert main(["broken.xlsx"]) == 1
+    assert "Failed to read" in capsys.readouterr().err
+
+
+def test_schema_problems_return_code(monkeypatch, capsys):
+    for drop, fragment in (("Признаки", "Признаки"), ("Аллели", "Аллели")):
+        tables = minimal_tables()
+        if drop == "Признаки":
+            del tables["Признаки"]
+        else:
+            tables["Варианты"] = tables["Варианты"].drop(columns=["Аллели"])
+        path = Path(f"{drop}.xlsx")
+        save(path, tables)
+        assert invoke(monkeypatch, path) == 1
+        assert fragment in capsys.readouterr().err
+
+    no_genotypes = minimal_tables()
+    no_genotypes["Образцы"] = no_genotypes["Образцы"][SAMPLE_HEAD]
+    path = Path("no-genotypes.xlsx")
+    save(path, no_genotypes)
+    assert invoke(monkeypatch, path) == 1
+    assert "dynamic columns" in capsys.readouterr().err
 
 
 def test_bad_workbooks(monkeypatch):
@@ -288,27 +316,6 @@ def test_bad_workbooks(monkeypatch):
         load_raw_data(Path("broken.xlsx"))
 
     monkeypatch.undo()
-
-    no_feature = minimal_tables()
-    del no_feature["Признаки"]
-    path = Path("no-feature.xlsx")
-    save(path, no_feature)
-    with pytest.raises(ParseError, match="Признаки"):
-        invoke(monkeypatch, path)
-
-    no_alleles = minimal_tables()
-    no_alleles["Варианты"] = no_alleles["Варианты"].drop(columns=["Аллели"])
-    path = Path("no-alleles.xlsx")
-    save(path, no_alleles)
-    with pytest.raises(ParseError, match="Аллели"):
-        invoke(monkeypatch, path)
-
-    no_genotypes = minimal_tables()
-    no_genotypes["Образцы"] = no_genotypes["Образцы"][SAMPLE_HEAD]
-    path = Path("no-genotypes.xlsx")
-    save(path, no_genotypes)
-    with pytest.raises(ParseError, match="dynamic columns"):
-        invoke(monkeypatch, path)
 
 
 def test_duplicate_columns():
