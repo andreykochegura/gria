@@ -101,6 +101,10 @@ def convert_value(value, column_type, delimiter=","):
         return Fraction(repr(value))
     elif column_type is list:
         return [item.strip() for item in str(value).split(delimiter) if item.strip()]
+    elif column_type is str:
+        return str(value).strip()
+    elif column_type is int and isinstance(value, float) and not value.is_integer():
+        raise ValueError(f"{value} is not an integer")
     else:
         return column_type(value)
 
