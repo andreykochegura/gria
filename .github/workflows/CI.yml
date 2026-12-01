@@ -1,8 +1,8 @@
 
-name: Tests and Codecov
+name: CI
 on:
   push:
-    branches: [main, master, dev]
+    branches: ['*']
     paths:
       - 'src/gria/**/*.py'
       - 'test/**/*.py'
