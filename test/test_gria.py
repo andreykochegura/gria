@@ -350,6 +350,7 @@ def test_missing_threshold(monkeypatch, capsys):
         (schema.get_column_caption, ("variants", "unknown"), {"tables": {"variants": {"columns": {}}}}),
         (schema.get_dynamic_column_schema, ("variants", "unknown"), {"tables": {"variants": {"dynamic_columns": {}}}}),
         (schema.get_dynamic_column_caption_regex, ("variants", "unknown"), {"tables": {"variants": {"dynamic_columns": {}}}}),
+        (schema.get_dynamic_column_caption2name, ("variants", "unknown"), {"tables": {"variants": {"dynamic_columns": {}}}}),
         (schema.get_column_type, ("variants", "unknown"), {"tables": {"variants": {"columns": {}}}}),
         (schema.get_unique_key, ("variants",), {"tables": {"variants": {}}}),
     ],
