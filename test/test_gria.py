@@ -165,11 +165,11 @@ def test_pipeline(monkeypatch, capsys):
             ["REP", "SOD2", "rs4880", "A/A", "abc"],
         ]),
         "Пороги": frame(THRESHOLDS, [
-            ["SCORE", "-1", "low", "уровень-низкий"],
-            ["SCORE", "0", "medium", "уровень-средний"],
-            ["SCORE", "0.02", "high", "уровень-высокий"],
+            ["SCORE", "-1", "low", "Низкий уровень"],
+            ["SCORE", "0", "medium", "Средний уровень"],
+            ["SCORE", "0.02", "high", "Высокий уровень"],
             ["PAL", "-1", "low", "пал-низ"],
-            ["PAL", "0.15", "protective", "уровень-защита"],
+            ["PAL", "0.15", "protective", "Защитный уровень"],
             ["IGREK", "-1", "low", "игрек-низ"],
             ["IGREK", "0", "medium", "игрек-сред"],
             ["HAP", "-1", "low", "гап-низ"],
@@ -200,10 +200,10 @@ def test_pipeline(monkeypatch, capsys):
 
     assert "0.02" in out
     assert "-0.02" in out
-    assert "уровень-высокий" in out
-    assert "уровень-низкий" in out
-    assert "уровень-средний" in out
-    assert "уровень-защита" in out
+    assert "Высокий уровень" in out
+    assert "Низкий уровень" in out
+    assert "Средний уровень" in out
+    assert "Защитный уровень" in out
     assert "Недостаточно данных" in out
 
     for fragment in (
