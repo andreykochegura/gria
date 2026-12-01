@@ -1,5 +1,6 @@
 import re
 from fractions import Fraction
+from collections.abc import Callable
 from gria.genetics import normalize_genotype
 from gria.tools import identity
 
@@ -100,6 +101,13 @@ def get_dynamic_column_caption_regex(table_name: str, group_name: str) -> re.Pat
         return get_dynamic_column_schema(table_name, group_name)["caption_regex"]
     except KeyError as exc:
         raise SchemaError(f"Dynamic column group '{group_name}' (or its caption_regex) not found in table '{table_name}'") from exc
+
+
+def get_dynamic_column_caption2name(table_name: str, group_name: str) -> Callable:
+    try:
+        return get_dynamic_column_schema(table_name, group_name)["caption2name"]
+    except KeyError as exc:
+        raise SchemaError(f"Dynamic column group '{group_name}' (or its caption2name) not found in table '{table_name}'") from exc
 
 
 def get_column_type(table_name: str, column_name: str) -> type:

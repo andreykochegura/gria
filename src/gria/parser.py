@@ -43,7 +43,7 @@ def build_dataset(raw_dataset: Dataset) -> Dataset:
         if table_caption not in raw_dataset:
             raise ParseError(f"Table '{table_caption}' is missing")
         raw_table = raw_dataset[table_caption]
-        dataset[table_name] = pd.DataFrame(index=raw_table.index)  # for illustration
+        dataset[table_name] = pd.DataFrame(index=raw_table.index)
         for column_name in schema.get_column_names(table_name):
             column_caption = schema.get_column_caption(table_name, column_name)
             if column_caption not in raw_table.columns:
@@ -51,11 +51,12 @@ def build_dataset(raw_dataset: Dataset) -> Dataset:
             dataset[table_name][column_name] = raw_table[column_caption]  # duplicate checking is above
         for group_name in schema.get_dynamic_column_group_names(table_name):
             caption_regex = schema.get_dynamic_column_caption_regex(table_name, group_name)
+            caption2name = schema.get_dynamic_column_caption2name(table_name, group_name)
             dynamic_columns = [column_caption for column_caption in raw_table.columns if caption_regex.fullmatch(column_caption)]
             if not dynamic_columns:
                 raise ParseError(f"No dynamic columns found for group '{group_name}' in table '{table_caption}'")
             for column_caption in dynamic_columns:
-                column_name = column_caption  # TODO
+                column_name = caption2name(column_caption)
                 dataset[table_name][column_name] = raw_table[column_caption]  # duplicate checking is above
     return dataset
 
