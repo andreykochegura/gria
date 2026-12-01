@@ -1,12 +1,15 @@
 import random
 import runpy
 import sys
+from fractions import Fraction
+from math import ceil
 from pathlib import Path
 import pandas as pd
 import pytest
 from gria import schema
 from gria.main import main
 from gria.parser import ParseError, check_duplicate_columns, load_raw_data
+from gria import analyzer, parser, validator
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -361,106 +364,109 @@ def test_schema_error(monkeypatch, function, args, invalid_schema):
         function(*args)
 
 
-# fuzz-regress
-
-REGRESS_SEEDS = (
-    733720491,
-    1256563107,
-    3289352894
-)
+ORACLE_CHECK = "ПРОВЕРИТЬ"
+ORACLE_COMPLEMENT = str.maketrans("ACGT", "TGCA")
 
 
-def _norm(genotype):
-    return "/".join(sorted(part.strip() for part in str(genotype).upper().split("/")))
+def oracle_genotypes(alleles, chromosome):
+    a, b = alleles.split("/")
+    diploid = [f"{a}/{a}", f"{a}/{b}", f"{b}/{b}"]
+    return {"X": [a, b, *diploid], "Y": [a, b]}.get(chromosome, diploid)
 
 
-def _genotypes(alleles, chromosome):
-    left, right = alleles.split("/")
-    pairs = [_norm(f"{left}/{left}"), _norm(f"{left}/{right}"), _norm(f"{right}/{right}")]
-    haploids = [left, right]
-    if chromosome == "Y":
-        return haploids
-    if chromosome == "X":
-        return haploids + pairs
-    return pairs
+def oracle_case(rng):
+    variants = [{"gene": f"G{i}", "rsid": f"rs{1000 + i}", "chromosome": rng.choice(["1", "X", "Y"]),
+                 "alleles": rng.choice(["A/C", "A/G", "A/T", "C/G", "C/T", "G/T"])}
+                for i in range(rng.randint(1, 4))]
+    features, contributions, thresholds = [], {}, []
+    for n in range(rng.randint(1, 3)):
+        code = f"F{n}"
+        chosen = rng.sample(variants, rng.randint(1, len(variants)))
+        features.append({"code": code, "variants": chosen, "min_inputs": rng.randint(1, len(chosen))})
+        for v in chosen:
+            for g in oracle_genotypes(v["alleles"], v["chromosome"]):
+                contributions[(code, v["rsid"], g)] = Fraction(rng.randint(-100, 100), 100)
+        for j, bound in enumerate([-1, *sorted(rng.sample([-0.5, 0, 0.5], rng.randint(0, 3)))]):
+            thresholds.append((code, Fraction(str(bound)), rng.choice(["low", "medium", "high"]), f"{code}-{j}"))
+    samples = []
+    for n in range(rng.randint(1, 4)):
+        row = {"id": f"S{n}", "sex": rng.choice(["male", "female"])}
+        for v in variants:
+            pool = oracle_genotypes(v["alleles"], v["chromosome"])
+            pool = pool + [g.translate(ORACLE_COMPLEMENT) for g in pool] + ["", ORACLE_CHECK, "Z/Z", "A/A/A"]
+            row[f"{v['gene']} {v['rsid']}"] = rng.choice(pool)
+        samples.append(row)
+    return variants, features, contributions, thresholds, samples
 
 
-def run_fuzz(seed, monkeypatch):
-    rng = random.Random(seed)
-    count = rng.randint(1, 3)
-    chromosomes = ["1", "2", "6", "X", "Y"]
-    allele_pairs = ["A/C", "A/G", "A/T", "C/G", "C/T", "G/T"]
-    genes = ["SOD2", "GPX1", "CAT", "G6PD", "VDR"]
-    variants = []
-    for index in range(count):
-        variants.append({
-            "gene": genes[index],
-            "rsid": f"rs{1000 + index}",
-            "chromosome": rng.choice(chromosomes),
-            "alleles": rng.choice(allele_pairs),
-        })
-
-    code = "F001"
-    variant_rows = [
-        [item["gene"], item["rsid"], item["chromosome"], item["alleles"]]
-        for item in variants
-    ]
-    if rng.random() < 0.5:
-        variant_rows.append(["bad", "rs", "99", "AA"])
-
-    feature_rows = [[
-        code,
-        "Fuzz",
-        ", ".join(item["rsid"] for item in variants),
-        1,
-    ]]
-    contribution_rows = []
-    for item in variants:
-        for genotype in _genotypes(item["alleles"], item["chromosome"]):
-            hundredths = rng.randint(-100, 100)
-            contribution_rows.append([
-                code,
-                item["gene"],
-                item["rsid"],
-                genotype,
-                f"{hundredths / 100:.2f}",
-            ])
-    contribution_rows.append([code, variants[0]["gene"], variants[0]["rsid"], "A/A", "abc"])
-
-    threshold_rows = [[code, "-1", "low", "низкий"], [code, "0", "medium", "средний"]]
-    if rng.random() < 0.5:
-        threshold_rows.append([code, "0.10", "extreme", "нет"])
-
-    sample_columns = [*SAMPLE_HEAD, *[f"{item['gene']} {item['rsid']}" for item in variants]]
-    sample_rows = []
-    for index in range(rng.randint(1, 3)):
-        row = [f"S{index + 1}", rng.choice(["male", "female"])]
-        for item in variants:
-            pool = _genotypes(item["alleles"], item["chromosome"]) + ["", "ПРОВЕРИТЬ", "Z/Z"]
-            row.append(rng.choice(pool))
-        sample_rows.append(row)
-
-    path = Path(f"fuzz-{seed}.xlsx")
-    save(path, {
-        "Варианты": frame(VARIANTS, variant_rows),
-        "Признаки": frame(FEATURES, feature_rows),
-        "Вклады": frame(CONTRIBUTIONS, contribution_rows),
-        "Пороги": frame(THRESHOLDS, threshold_rows),
-        "Образцы": frame(sample_columns, sample_rows),
-    })
-    try:
-        assert invoke(monkeypatch, path) == 0
-    except Exception as exc:
-        raise AssertionError(f"seed {seed}: {exc.__class__.__name__}: {exc}") from exc
+def oracle_tables(case, extra_column=False):
+    variants, features, contributions, thresholds, samples = case
+    gene_of = {v["rsid"]: v["gene"] for v in variants}
+    columns = [*SAMPLE_HEAD, *(f"{v['gene']} {v['rsid']}" for v in variants)]
+    rows = [[s["id"], s["sex"], *(s[c] for c in columns[2:])] for s in samples]
+    if extra_column:
+        columns.append("FOO rs999999")
+        rows = [[*r, "A/A"] for r in rows]
+    return {
+        "Варианты": frame(VARIANTS, [[v["gene"], v["rsid"], v["chromosome"], v["alleles"]] for v in variants]),
+        "Признаки": frame(FEATURES, [[f["code"], f["code"], ", ".join(v["rsid"] for v in f["variants"]),
+                                      f["min_inputs"]] for f in features]),
+        "Вклады": frame(CONTRIBUTIONS, [[c, gene_of[r], r, g, f"{x:.2f}"] for (c, r, g), x in contributions.items()]),
+        "Пороги": frame(THRESHOLDS, [[c, str(float(b)), lvl, text] for c, b, lvl, text in thresholds]),
+        "Образцы": frame(columns, rows),
+    }
 
 
-def test_fuzz_regress(monkeypatch):
-    for seed in REGRESS_SEEDS:
-        run_fuzz(seed, monkeypatch)
+def oracle_run(monkeypatch, tables):
+    monkeypatch.setattr("gria.parser.pd.read_excel", lambda *a, **k: {n: t.copy() for n, t in tables.items()})
+    monkeypatch.setattr("gria.parser.Path.is_file", lambda self: True)
+    dataset = parser.parse("fuzz.xlsx")
+    validator.validate(dataset)
+    results = analyzer.analyze(dataset)
+    return {(r.sample_id, r.feature_code): None if pd.isna(r.score) else (round(r.score, 9), r.level)
+            for r in results.itertuples()}
 
 
-# fuzz
+def oracle_expected(feature, contributions, thresholds, sample):
+    total, used = Fraction(0), 0
+    for v in feature["variants"]:
+        raw = sample[f"{v['gene']} {v['rsid']}"]
+        if raw == "":
+            continue
+        if raw == ORACLE_CHECK:
+            return None
+        alleles, genotype = set(v["alleles"].split("/")), sorted(raw.split("/"))
+        if not set(genotype) <= alleles:
+            genotype = sorted(a.translate(ORACLE_COMPLEMENT) for a in genotype)
+            if not set(genotype) <= alleles:
+                continue
+        ploidy = {"X": 1 if sample["sex"] == "male" else 2, "Y": 1 if sample["sex"] == "male" else 0}.get(v["chromosome"], 2)
+        if len(genotype) != ploidy:
+            continue
+        if v["alleles"] in ("A/T", "C/G") and len(set(genotype)) == 1:
+            continue
+        total += contributions[(feature["code"], v["rsid"], "/".join(genotype))]
+        used += 1
+    if used < feature["min_inputs"]:
+        return None
+    score = total / used
+    score = Fraction(ceil(abs(score) * 100), 100) * (-1 if score < 0 else 1)
+    level = [t for t in sorted(thresholds, key=lambda t: t[1]) if t[0] == feature["code"] and t[1] <= score][-1][2]
+    return round(float(score), 9), level
 
 
-def test_fuzz(monkeypatch):
-    run_fuzz(random.randrange(2**31), monkeypatch)
+@pytest.mark.parametrize("seed", range(20))
+def test_fuzz_oracle(monkeypatch, seed):
+    case = oracle_case(random.Random(seed))
+    actual = oracle_run(monkeypatch, oracle_tables(case))
+    _, features, contributions, thresholds, samples = case
+    for sample in samples:
+        for feature in features:
+            expected = oracle_expected(feature, contributions, thresholds, sample)
+            assert actual[(sample["id"], feature["code"])] == expected, f"seed={seed} {sample['id']}/{feature['code']}"
+
+
+@pytest.mark.parametrize("seed", range(10))
+def test_fuzz_unknown_column_is_ignored(monkeypatch, seed):
+    case = oracle_case(random.Random(seed))
+    assert oracle_run(monkeypatch, oracle_tables(case)) == oracle_run(monkeypatch, oracle_tables(case, extra_column=True)), f"seed={seed}"
