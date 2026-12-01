@@ -126,6 +126,10 @@ def validate_samples(dataset: Dataset) -> None:
     for rsid in used_rsids:
         variant = variants[rsid]
         column = f"{variant.gene} {rsid}"
+        if column not in samples.columns:
+            error(f"Genotype column '{column}' is missing. Variant '{rsid}' is excluded from calculation for all samples")
+            samples[column] = None
+            continue
         alleles = variant.alleles
         chromosome = variant.chromosome
         for i, sample_id, sex, genotype in zip(samples.index, samples["sample_id"], samples["sex"], samples[column]):
