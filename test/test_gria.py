@@ -237,6 +237,18 @@ def test_pipeline(monkeypatch, capsys):
     assert "Unknown genotype column" in capsys.readouterr().err
 
 
+def test_missing_genotype_column(monkeypatch, capsys):
+    tables = minimal_tables()
+    tables["Варианты"] = frame(VARIANTS, [["SOD2", "rs4880", "6", "A/C"], ["GPX1", "rs1050450", "3", "G/T"]])
+    tables["Признаки"] = frame(FEATURES, [["F001", "Признак", "rs4880, rs1050450", 1]])
+    path = Path("no-column.xlsx")
+    save(path, tables)
+    assert invoke(monkeypatch, path) == 0
+    out, err = capsys.readouterr()
+    assert "Genotype column 'GPX1 rs1050450' is missing" in err
+    assert "S01" in out and "0.00" in out
+
+
 def test_no_results(monkeypatch, capsys):
     tables = minimal_tables()
     tables["Образцы"] = frame(
