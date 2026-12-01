@@ -96,6 +96,11 @@ def validate_thresholds(dataset: Dataset) -> None:
     for i, threshold in dataset["thresholds"].iterrows():
         if threshold["feature_code"] not in feature_codes:
             reasons[i] = f"Unknown feature '{threshold['feature_code']}'"
+    drop_rows(dataset, "thresholds", reasons)
+    validate_threshold_coverage(dataset)
+
+
+def validate_threshold_coverage(dataset: Dataset) -> None:
     lowest = {}
     for threshold in dataset["thresholds"].itertuples(index=False):
         code = threshold.feature_code
