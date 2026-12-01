@@ -24,7 +24,7 @@ def drop_rows(dataset: Dataset, table_name: str, reasons: dict[int, str]) -> Non
     if reasons:
         table_caption = schema.get_table_caption(table_name)
         for i, reason in reasons.items():
-            error(f"{reason}. Row was dropped. Table: '{table_caption}', index: '{i}'")
+            error(f"{reason}. Row was dropped. Table: '{table_caption}', index: '{i+2}'")
         dataset[table_name] = dataset[table_name].drop(index=list(reasons)).reset_index(drop=True)
 
 
