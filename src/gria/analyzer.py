@@ -43,6 +43,7 @@ def analyze_dimension(sample: dict, feature, variants: dict, contributions: dict
     sample_id, feature_code = sample["sample_id"], feature.feature_code
     total = Fraction(0)
     inputs_used = 0
+    no_mandatory_genotype = False
     for rsid in feature.variants:
         variant = variants[rsid]
         genotype_column = f"{variant.gene} {rsid}"
@@ -52,7 +53,8 @@ def analyze_dimension(sample: dict, feature, variants: dict, contributions: dict
         elif genotype == CHECK_MARKER:
             warning(f"Genotype '{CHECK_MARKER}' in '{genotype_column}' of sample '{sample_id}'. "
                     f"Feature '{feature_code}' is insufficient")
-            return None
+            no_mandatory_genotype = True
+            continue
         elif is_palindromic(variant.alleles) and not is_heterozygous(genotype):
             warning(f"Genotype '{genotype}' in '{genotype_column}' of sample '{sample_id}' is not heterozygous, "
                     f"and alleles '{variant.alleles}' are palindromic: strand cannot be determined. "
@@ -65,6 +67,8 @@ def analyze_dimension(sample: dict, feature, variants: dict, contributions: dict
             return None
         total += contribution
         inputs_used += 1
+    if no_mandatory_genotype:
+        return None
     if inputs_used < feature.min_inputs:
         warning(f"Not enough inputs: {inputs_used} of {feature.min_inputs} required. "
                 f"sample: {sample_id}, feature: {feature_code}")
