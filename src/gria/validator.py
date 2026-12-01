@@ -1,7 +1,7 @@
 from fractions import Fraction
 import pandas as pd
 from gria import schema
-from gria.schema import CHECK_MARKER, GENOTYPE_VALUES
+from gria.schema import CHECK_MARKER
 from gria.tools import Dataset, error, warning
 from gria.genetics import (
     complement,

@@ -1,4 +1,3 @@
-import re
 from pathlib import Path
 from fractions import Fraction
 import pandas as pd
