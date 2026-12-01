@@ -6,13 +6,21 @@ INSUFFICIENT_DATA = "Недостаточно данных"
 
 DASH = "-"
 
+ALIGNMENT = ("left", "left", "center", "center", "left")
+HEADER_ALIGNMENT = ("center", "center", "center", "center", "center")
+
 
 def report(dimensions: pd.DataFrame) -> None:
     if dimensions.empty:
         warning("No results")
     else:
         table = build_table(dimensions)
-        info(table.to_markdown(index=False, disable_numparse=True))
+        info(table.to_markdown(
+            index=False,
+            colalign=ALIGNMENT,
+            headersalign=HEADER_ALIGNMENT,
+            disable_numparse=True),
+        )
 
 
 def build_table(dimensions: pd.DataFrame) -> pd.DataFrame:
