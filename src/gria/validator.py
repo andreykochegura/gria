@@ -38,7 +38,7 @@ def validate_variants(dataset: Dataset) -> None:
 
 
 def validate_features(dataset: Dataset) -> None:
-    known_rsids = list(dataset["variants"]["rsid"])
+    known_rsids = set(dataset["variants"]["rsid"])
     reasons = {}
     features = dataset["features"]
     for i, feature in features.iterrows():

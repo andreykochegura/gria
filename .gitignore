@@ -9,3 +9,7 @@ wheels/
 ~$*
 .coverage
 .pytest_cache
+/.*/
+/htmlcov
+
+!/.github/
