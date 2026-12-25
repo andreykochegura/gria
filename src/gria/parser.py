@@ -147,29 +147,23 @@ def check_value(column_schema: dict, value):
     value_regex = column_schema.get("value_regex")
     if value_regex is not None and not value_regex.fullmatch(str(value)):
         raise ValueError(f"does not match '{value_regex.pattern}'")
-
     allowed = column_schema.get("allowed")
     if allowed is not None and value not in allowed:
         raise ValueError("is not an allowed value")
-
     min_value = column_schema.get("min_value")
     if min_value is not None and value < min_value:
         raise ValueError(f"is less than {min_value}")
-
     max_value = column_schema.get("max_value")
     if max_value is not None and value > max_value:
         raise ValueError(f"is greater than {max_value}")
-
     precision = column_schema.get("precision")
     if precision is not None and (value * 10 ** precision).denominator != 1:
         raise ValueError(f"has more than {precision} decimal places")
-
     item_regex = column_schema.get("item_regex")
     if item_regex is not None:
         for item in value:
             if not item_regex.fullmatch(item):
                 raise ValueError(f"item '{item}' does not match '{item_regex.pattern}'")
-
     return value
 
 
