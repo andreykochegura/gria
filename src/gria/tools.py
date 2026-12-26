@@ -1,8 +1,8 @@
 import sys
-import pandas as pd
-from math import ceil
 from fractions import Fraction
+from math import ceil
 
+import pandas as pd
 
 Dataset = dict[str, pd.DataFrame]
 

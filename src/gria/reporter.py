@@ -1,6 +1,6 @@
 import pandas as pd
-from gria.tools import info, warning
 
+from gria.tools import info, warning
 
 INSUFFICIENT_DATA = "Недостаточно данных"
 

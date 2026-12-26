@@ -1,10 +1,11 @@
 from bisect import bisect_right
 from fractions import Fraction
+
 import pandas as pd
+
 from gria.genetics import is_heterozygous, is_palindromic
 from gria.schema import CHECK_MARKER
-from gria.tools import Dataset, error, warning, roundup
-
+from gria.tools import Dataset, error, roundup, warning
 
 COLUMNS = ["sample_id", "feature_code", "feature_name", "score", "inputs_used", "level", "conclusion"]
 OUTCOME_COLUMNS = COLUMNS[3:]
@@ -51,19 +52,19 @@ def analyze_dimension(sample: dict, feature, variants: dict, contributions: dict
         if pd.isna(genotype):
             continue  # validator already reported
         elif genotype == CHECK_MARKER:
-            warning(f"Genotype '{CHECK_MARKER}' in '{genotype_column}' of sample '{sample_id}'. "
-                    f"Feature '{feature_code}' is insufficient")
+            warning(f"Genotype {CHECK_MARKER!r} in {genotype_column!r} of sample {sample_id!r}. "
+                    f"Feature {feature_code!r} is insufficient")
             no_mandatory_genotype = True
             continue
         elif is_palindromic(variant.alleles) and not is_heterozygous(genotype):
-            warning(f"Genotype '{genotype}' in '{genotype_column}' of sample '{sample_id}' is not heterozygous, "
-                    f"and alleles '{variant.alleles}' are palindromic: strand cannot be determined. "
-                    f"Excluded from calculation of feature '{feature_code}'")
+            warning(f"Genotype {genotype!r} in {genotype_column!r} of sample {sample_id!r} is not heterozygous, "
+                    f"and alleles {variant.alleles!r} are palindromic: strand cannot be determined. "
+                    f"Excluded from calculation of feature {feature_code!r}")
             continue
         contribution = contributions.get((feature_code, rsid, genotype))
         if contribution is None:
             error(f"Contribution not found for {genotype_column} of sample {sample_id}, genotype: {genotype}. "
-                  f"Feature '{feature_code}' is insufficient")
+                  f"Feature {feature_code!r} is insufficient")
             return None
         total += contribution
         inputs_used += 1
@@ -82,5 +83,5 @@ def find_threshold(thresholds: dict, feature_code: str, score: Fraction):
     bounds, items = thresholds.get(feature_code, ([], []))
     position = bisect_right(bounds, roundup(score)) - 1  # last threshold с lower_bound <= score
     if position < 0:
-        raise ValueError(f"No threshold for score '{score}'")
+        raise ValueError(f"No threshold for score {score!r}")
     return items[position]

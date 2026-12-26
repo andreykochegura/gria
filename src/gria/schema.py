@@ -1,6 +1,7 @@
 import re
-from fractions import Fraction
 from collections.abc import Callable
+from fractions import Fraction
+
 from gria.genetics import normalize_genotype
 from gria.tools import identity
 
@@ -35,29 +36,28 @@ def get_table_schema(table_name: str) -> dict:
     try:
         return get_table_schemas()[table_name]
     except KeyError as exc:
-        raise SchemaError(f"Table schema not found for '{table_name}'") from exc
+        raise SchemaError(f"Table schema not found for {table_name!r}") from exc
 
 
 def get_table_caption(table_name: str) -> str:
     try:
         return get_table_schema(table_name)["caption"]
     except KeyError as exc:
-        raise SchemaError(f"Table caption not found for table with name '{table_name}'") from exc
+        raise SchemaError(f"Table caption not found for table with name {table_name!r}") from exc
 
 
 def get_table_name(table_caption: str) -> str:
     for table_name in get_table_names():
         if get_table_caption(table_name) == table_caption:
             return table_name
-    else:
-        raise SchemaError(f"Table name not found for table with caption '{table_caption}'")
+    raise SchemaError(f"Table name not found for table with caption {table_caption!r}")
 
 
 def get_table_column_schemas(table_name: str) -> dict:
     try:
         return get_table_schema(table_name)["columns"]
     except KeyError as exc:
-        raise SchemaError(f"Column schemas not found for table '{table_name}'") from exc
+        raise SchemaError(f"Column schemas not found for table {table_name!r}") from exc
 
 
 def get_column_schema(table_name: str, column_name: str) -> dict:
@@ -67,7 +67,7 @@ def get_column_schema(table_name: str, column_name: str) -> dict:
         for dynamic_schema in get_dynamic_column_groups(table_name).values():
             if dynamic_schema["caption_regex"].fullmatch(dynamic_schema["name2caption"](column_name)):
                 return dynamic_schema
-        raise SchemaError(f"Schema not found for column '{column_name}' in table '{table_name}'") from exc
+        raise SchemaError(f"Schema not found for column {column_name!r} in table {table_name!r}") from exc
 
 
 def get_column_names(table_name: str) -> list[str]:
@@ -78,7 +78,7 @@ def get_column_caption(table_name: str, column_name: str) -> str:
     try:
         return get_column_schema(table_name, column_name)["caption"]
     except KeyError as exc:
-        raise SchemaError(f"Caption not found for column '{column_name}' in table '{table_name}'") from exc
+        raise SchemaError(f"Caption not found for column {column_name!r} in table {table_name!r}") from exc
 
 
 def get_dynamic_column_groups(table_name: str) -> dict:
@@ -93,21 +93,21 @@ def get_dynamic_column_schema(table_name: str, group_name: str) -> dict:
     try:
         return get_dynamic_column_groups(table_name)[group_name]
     except KeyError as exc:
-        raise SchemaError(f"Dynamic schema not found for group '{group_name}' in table '{table_name}") from exc
+        raise SchemaError(f"Dynamic schema not found for group {group_name!r} in table {table_name}") from exc
 
 
 def get_dynamic_column_caption_regex(table_name: str, group_name: str) -> re.Pattern:
     try:
         return get_dynamic_column_schema(table_name, group_name)["caption_regex"]
     except KeyError as exc:
-        raise SchemaError(f"Dynamic column group '{group_name}' (or its caption_regex) not found in table '{table_name}'") from exc
+        raise SchemaError(f"Dynamic column group {group_name!r} (or its caption_regex) not found in table {table_name!r}") from exc
 
 
 def get_dynamic_column_caption2name(table_name: str, group_name: str) -> Callable:
     try:
         return get_dynamic_column_schema(table_name, group_name)["caption2name"]
     except KeyError as exc:
-        raise SchemaError(f"Dynamic column group '{group_name}' (or its caption2name) not found in table '{table_name}'") from exc
+        raise SchemaError(f"Dynamic column group {group_name!r} (or its caption2name) not found in table {table_name!r}") from exc
 
 
 def get_column_type(table_name: str, column_name: str) -> type:
@@ -120,7 +120,7 @@ def get_column_type(table_name: str, column_name: str) -> type:
         if "type" in dynamic_schema and dynamic_schema["caption_regex"].fullmatch(dynamic_schema["name2caption"](column_name)):
             return dynamic_schema["type"]
 
-    raise SchemaError(f"Type not found for column '{column_name}' in table '{table_name}'")
+    raise SchemaError(f"Type not found for column {column_name!r} in table {table_name!r}")
 
 
 def get_unique_key(table_name: str) -> list[str]:

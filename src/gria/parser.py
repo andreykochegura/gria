@@ -1,8 +1,10 @@
-from pathlib import Path
 from fractions import Fraction
+from pathlib import Path
+
 import pandas as pd
+
 from gria import schema
-from gria.tools import error, Dataset, excel_row
+from gria.tools import Dataset, error, excel_row
 
 
 class ParseError(Exception):
@@ -24,14 +26,14 @@ def parse(path) -> Dataset:
 
 def load_raw_data(path: Path) -> Dataset:
     if not path.is_file():
-        raise FileNotFoundError(f"File not found: '{path}'")
+        raise FileNotFoundError(f"File not found: {path!r}")
     extension = schema.get_extension()
     if path.suffix.casefold() != extension.casefold():
-        raise ParseError(f"Wrong file extension: expected '{extension}', got '{path.suffix}'")
+        raise ParseError(f"Wrong file extension: expected {extension!r}, got {path.suffix!r}")
     try:
         data = pd.read_excel(path, sheet_name=None, dtype=object, engine="openpyxl")
     except Exception as exc:
-        raise ParseError(f"Failed to read '{path}': {exc}") from exc
+        raise ParseError(f"Failed to read {path!r}: {exc}") from exc
     return data
 
 
@@ -41,20 +43,20 @@ def build_dataset(raw_dataset: Dataset) -> Dataset:
     for table_name in schema.get_table_names():
         table_caption = schema.get_table_caption(table_name)
         if table_caption not in raw_dataset:
-            raise ParseError(f"Table '{table_caption}' is missing")
+            raise ParseError(f"Table {table_caption!r} is missing")
         raw_table = raw_dataset[table_caption]
         dataset[table_name] = pd.DataFrame(index=raw_table.index)
         for column_name in schema.get_column_names(table_name):
             column_caption = schema.get_column_caption(table_name, column_name)
             if column_caption not in raw_table.columns:
-                raise ParseError(f"Column '{column_caption}' is missing in table '{table_caption}'")
+                raise ParseError(f"Column {column_caption!r} is missing in table {table_caption!r}")
             dataset[table_name][column_name] = raw_table[column_caption]  # duplicate checking is above
         for group_name in schema.get_dynamic_column_group_names(table_name):
             caption_regex = schema.get_dynamic_column_caption_regex(table_name, group_name)
             caption2name = schema.get_dynamic_column_caption2name(table_name, group_name)
             dynamic_columns = [column_caption for column_caption in raw_table.columns if caption_regex.fullmatch(column_caption)]
             if not dynamic_columns:
-                raise ParseError(f"No dynamic columns found for group '{group_name}' in table '{table_caption}'")
+                raise ParseError(f"No dynamic columns found for group {group_name!r} in table {table_caption!r}")
             for column_caption in dynamic_columns:
                 column_name = caption2name(column_caption)
                 dataset[table_name][column_name] = raw_table[column_caption]  # duplicate checking is above
@@ -65,7 +67,7 @@ def check_duplicate_columns(raw_dataset: Dataset) -> None:
     for table_caption, raw_table in raw_dataset.items():
         duplicates = raw_table.columns[raw_table.columns.duplicated()].unique().tolist()
         if duplicates:
-            raise ParseError(f"Duplicate columns in table '{table_caption}': {duplicates}")
+            raise ParseError(f"Duplicate columns in table {table_caption!r}: {duplicates}")
 
 
 def clear_dataset(dataset: Dataset) -> None:
@@ -87,8 +89,8 @@ def convert_values(dataset: Dataset) -> None:
                 try:
                     table.at[i, column_name] = convert_value(value, column_type, delimiter)
                 except Exception as exc:
-                    error(f"Failed to convert value '{value}' into '{column_type}'. "
-                          f"Table: '{table_name}', column: '{column_name}', index: '{excel_row(i)}'. "
+                    error(f"Failed to convert value {value!r} into {column_type!r}. "
+                          f"Table: {table_name!r}, column: {column_name!r}, index: {excel_row(i)!r}. "
                           f"Value was replaced by 'None'. "
                           f"Error: {exc}")
                     table.at[i, column_name] = None
@@ -104,7 +106,7 @@ def convert_value(value, column_type, delimiter=","):
     elif column_type is str:
         return str(value).strip()
     elif column_type is int and isinstance(value, float) and not value.is_integer():
-        raise ValueError(f"{value} is not an integer")
+        raise ValueError(f"{value!r} is not an integer")
     else:
         return column_type(value)
 
@@ -120,8 +122,8 @@ def format_values(dataset: Dataset) -> None:
                     try:
                         table.at[i, column_name] = formatter(value)
                     except Exception as exc:
-                        error(f"Failed to format value '{value}'. "
-                            f"Table: '{table_name}', column: '{column_name}', index: '{excel_row(i)}'. "
+                        error(f"Failed to format value {value!r}. "
+                            f"Table: {table_name!r}, column: {column_name!r}, index: {excel_row(i)!r}. "
                             f"Value was replaced by 'None'. "
                             f"Error: {exc}")
                         table.at[i, column_name] = None
@@ -136,8 +138,8 @@ def validate_values(dataset: Dataset) -> None:
                     try:
                         table.at[i, column_name] = check_value(column_schema, value)
                     except ValueError as exc:
-                        error(f"Failed to validate value '{value}'. "
-                              f"Table: '{table_name}', column: '{column_name}', index: '{excel_row(i)}'. "
+                        error(f"Failed to validate value {value!r}. "
+                              f"Table: {table_name!r}, column: {column_name!r}, index: {excel_row(i)!r}. "
                               f"Value was replaced by 'None'. "
                               f"Error: {exc}")
                         table.at[i, column_name] = None
@@ -146,7 +148,7 @@ def validate_values(dataset: Dataset) -> None:
 def check_value(column_schema: dict, value):
     value_regex = column_schema.get("value_regex")
     if value_regex is not None and not value_regex.fullmatch(str(value)):
-        raise ValueError(f"does not match '{value_regex.pattern}'")
+        raise ValueError(f"does not match {value_regex.pattern!r}")
     allowed = column_schema.get("allowed")
     if allowed is not None and value not in allowed:
         raise ValueError("is not an allowed value")
@@ -163,7 +165,7 @@ def check_value(column_schema: dict, value):
     if item_regex is not None:
         for item in value:
             if not item_regex.fullmatch(item):
-                raise ValueError(f"item '{item}' does not match '{item_regex.pattern}'")
+                raise ValueError(f"item {item!r} does not match {item_regex.pattern!r}")
     return value
 
 
@@ -174,7 +176,7 @@ def drop_invalid_rows(dataset: Dataset) -> None:
         if indexes:
             dataset[table_name] = table.loc[~invalid].reset_index(drop=True)
             for i in indexes:
-                error(f"Row was dropped because of invalid or missing values: '{schema.get_table_caption(table_name)}', index: '{excel_row(i)}'")
+                error(f"Row was dropped because of invalid or missing values: {schema.get_table_caption(table_name)!r}, index: {excel_row(i)!r}")
 
 
 def remove_duplicates(dataset: Dataset) -> None:
@@ -183,5 +185,5 @@ def remove_duplicates(dataset: Dataset) -> None:
         if duplicate_mask.any():
             table_caption = schema.get_table_caption(table_name)
             for _, row in table.loc[duplicate_mask].iterrows():
-                error(f"Duplicate is found, table: '{table_caption}', row: {row.to_dict()}")
+                error(f"Duplicate is found, table: {table_caption!r}, row: {row.to_dict()}")
             dataset[table_name] = table.loc[~duplicate_mask].reset_index(drop=True)

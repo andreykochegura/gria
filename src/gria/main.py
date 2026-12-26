@@ -1,6 +1,7 @@
 import argparse
 import sys
 from collections.abc import Sequence
+
 from gria import analyzer, parser, reporter, schema, validator
 from gria.tools import error
 
